@@ -38,6 +38,7 @@ struct MainView: View {
  @State private var selected=Set<UUID>()
  @State private var source:Data?
  @State private var filename="assetindexer"
+ @State private var holograma=false
  @State private var importing=false
  @State private var loading=false
  @State private var exporting=false
@@ -59,6 +60,7 @@ struct MainView: View {
      Image(systemName:"cpu").font(.system(size:46,weight:.light)).foregroundStyle(accent).shadow(color:accent.opacity(0.8),radius:12)
     }.padding(.top,16)
     VStack(spacing:6){Text("ASSET EDITOR").font(.system(size:30,weight:.black,design:.monospaced)).foregroundStyle(accent);Text("C Y B E R  R E D").font(.caption.weight(.semibold)).foregroundStyle(.secondary)}
+    Button { holograma=true } label: { tile { Label("HOLOGRAMA",systemImage:"paintpalette").foregroundStyle(accent) } }.buttonStyle(.plain)
     Button { importing=true; message="Selecciona un archivo" } label: {tile {HStack(spacing:14){Image(systemName:"folder.open").font(.title2).foregroundStyle(accent);VStack(alignment:.leading,spacing:5){Text("Importar archivo").font(.headline);Text(loading ? "Importando…" : (source == nil ? "assetindexer" : filename)).font(.caption).foregroundStyle(.secondary).lineLimit(1)};Spacer();Image(systemName:"chevron.right").foregroundStyle(accent)}}}.buttonStyle(.plain)
     if loading { ProgressView("Importando archivo…") }; if !message.isEmpty { Text(message).font(.footnote).foregroundStyle(.secondary) }
     HStack{Text("PACKS PREMIUM").font(.caption.weight(.bold)).foregroundStyle(accent);Spacer();Text("\(packs.count) DISPONIBLES").font(.caption2).foregroundStyle(.secondary)}
@@ -80,6 +82,7 @@ struct MainView: View {
     Text("CYBER RED  /  V1.0").font(.caption2.monospaced()).foregroundStyle(.secondary).padding(.top,8)
    }.padding(20)
   }.onAppear { if let index = packs.firstIndex(where:{$0.name == "Head"}) { let item = packs.remove(at:index); packs.insert(item,at:0) } else { packs.insert(head,at:0) }; if !packs.contains(where:{$0.name == "Pecho"}) { packs.append(pecho) }; if let index = packs.firstIndex(where:{$0.name == "Sintura"}) { let item = packs.remove(at:index); packs.append(item) } else { packs.append(sintura) }; for i in packs.indices where packs[i].name == "Pack 01" || packs[i].name == "Cuello" { packs[i].name = "Cuello"; packs[i].changes = initial.changes; packs[i].femaleChanges = initial.femaleChanges }; if let data = try? JSONEncoder().encode(packs) { UserDefaults.standard.set(data, forKey: "packs") } }.background(Color(red:0.035,green:0.025,blue:0.03).ignoresSafeArea()).tint(accent)
+  .sheet(isPresented:$holograma) { HologramaView() }
   .sheet(isPresented:$importing) {
    ImportPicker { url in
     importing=false
@@ -129,4 +132,66 @@ struct ShareSheet: UIViewControllerRepresentable {
   UIActivityViewController(activityItems:[url],applicationActivities:nil)
  }
  func updateUIViewController(_ controller:UIActivityViewController,context:Context) {}
+}
+
+struct HologramaView: View {
+ @Environment(\.dismiss) private var dismiss
+ @State private var rgba:[Double]=[0.88888,1,1,1]
+ @State private var importing=false
+ @State private var filename=""
+ @State private var message=""
+ @State private var source:Data?
+ private let accent=Color(red:1,green:0.14,blue:0.30)
+ var values:[String] { rgba.map { String(format:"%.5f",$0) } }
+ var integers:[String] { rgba.map { String(Int(($0*255).rounded())) } }
+ var codes:[String] {
+  ["float4("+values.joined(separator:", ")+")",
+   "_Color (\"Color\", Color) = ("+values.joined(separator:", ")+")",
+   "new Color("+values.map{$0+"f"}.joined(separator:", ")+")",
+   "new Color32("+integers.joined(separator:", ")+")"]
+ }
+ var body:some View {
+  NavigationView {
+   ScrollView {
+    VStack(alignment:.leading,spacing:16) {
+     Button { importing=true } label: { Label(filename.isEmpty ? "Importar shaders" : filename,systemImage:"folder.open") }
+     if !message.isEmpty { Text(message).font(.caption) }
+     RoundedRectangle(cornerRadius:12).fill(Color(red:rgba[0],green:rgba[1],blue:rgba[2],opacity:rgba[3])).frame(height:120).background(Color.gray.opacity(0.3))
+     HStack {
+      Button("Cian"){rgba=[0.88888,1,1,1]}
+      Button("Rojo"){rgba=[1,0,0,1]}
+      Button("Blanco"){rgba=[1,1,1,1]}
+     }.buttonStyle(.bordered)
+     ForEach(0..<4,id:\.self) { i in
+      VStack(alignment:.leading) {
+       HStack { Text(["R","G","B","A"][i]).bold(); Spacer(); Text(integers[i]); Text(values[i]).monospacedDigit() }
+       Slider(value:$rgba[i],in:0...1,step:0.00001)
+      }
+     }
+     Text("CÓDIGOS UNITY").font(.headline)
+     ForEach(codes,id:\.self) { code in
+      HStack { Text(code).font(.system(.caption,design:.monospaced)).textSelection(.enabled); Spacer(); Button { UIPasteboard.general.string=code; message="Código copiado" } label:{ Image(systemName:"doc.on.doc") } }
+     }
+     Text("Reemplazar códigos").font(.headline)
+     Text("Pendiente de configurar la propiedad del shader. El archivo original no se modifica.").font(.caption).foregroundStyle(.secondary)
+    }.padding()
+   }.navigationTitle("Holograma").toolbar { ToolbarItem(placement:.confirmationAction) { Button("Cerrar"){dismiss()} } }
+  }.tint(accent).preferredColorScheme(.dark)
+  .sheet(isPresented:$importing) {
+   ImportPicker { url in
+    importing=false
+    guard let url else { return }
+    message="Importando…"
+    DispatchQueue.global(qos:.userInitiated).async {
+     let access=url.startAccessingSecurityScopedResource()
+     defer { if access { url.stopAccessingSecurityScopedResource() } }
+     do {
+      let data=try Data(contentsOf:url)
+      guard data.starts(with:Data("UnityFS".utf8)) else { throw Failure(message:"No es un archivo UnityFS") }
+      DispatchQueue.main.async { source=data; filename=url.lastPathComponent; message="Archivo cargado: "+ByteCountFormatter.string(fromByteCount:Int64(data.count),countStyle:.file) }
+     } catch { DispatchQueue.main.async { message=error.localizedDescription } }
+    }
+   }
+  }
+ }
 }
