@@ -1,0 +1,68 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import CryptoKit
+struct Bone: Codable { var hash:Int32; var offset:Int; var length:Int }
+struct Resource: Codable { var name:String; var start:Int; var size:Int; var sizeField:Int; var bones:[Bone] }
+struct Layout: Codable { var sha:String; var objects:[Resource] }
+struct Change: Codable { var hash:Int32; var position:[Float]; var rotation:[Float]; var scale:[Float]; var name:String; var parent:Int32 }
+struct Pack: Codable, Identifiable { var id=UUID(); var name:String; var targets:[String]; var changes:[Change] }
+let initial=Pack(name:"Pack 01",targets:["BaseBoneMale_Mesh","BaseBoneFemale_Mesh"],changes:[Change(hash:-1197037021,position:[-0.305083,-0.003953743,-2e-6],rotation:[0,2.686321,-8e-6,-1.3e-5],scale:[1.5555551,1.5555551,1.5555551],name:"bone_Head",parent:-1541408846)])
+struct Failure: LocalizedError { var message:String; var errorDescription:String? { message } }
+func le(_ n:UInt32)->Data { var x=n.littleEndian; return withUnsafeBytes(of:&x){Data($0)} }
+func edit(_ input:Data,_ packs:[Pack]) throws -> Data {
+ let layout=try JSONDecoder().decode(Layout.self,from:Data(contentsOf:Bundle.main.url(forResource:"layout",withExtension:"json")!))
+ guard SHA256.hash(data:input).map({String(format:"%02x",$0)}).joined()==layout.sha else {throw Failure(message:"Archivo distinto del original compatible")}
+ guard !packs.isEmpty else {throw Failure(message:"Selecciona packs")}
+ var result=input
+ for pack in packs { guard !pack.targets.isEmpty, Set(pack.targets).isSubset(of:Set(layout.objects.map{$0.name})), !pack.changes.isEmpty else {throw Failure(message:"Pack inválido")}}
+ for obj in layout.objects {
+  var body=Data(input[(128+obj.start)..<(128+obj.start+obj.size)]); var edits:[(Bone,Data)]=[]; var seen=Set<Int32>()
+  for pack in packs where pack.targets.contains(obj.name) { for c in pack.changes {
+   guard seen.insert(c.hash).inserted, let bone=obj.bones.first(where:{$0.hash==c.hash}), c.position.count==3,c.rotation.count==4,c.scale.count==3, (c.position+c.rotation+c.scale).allSatisfy({$0.isFinite}), !c.name.isEmpty,c.name.utf8.count<=256 else {throw Failure(message:"Código inválido, desconocido o en conflicto: \(c.hash)")}
+   var bytes=Data(); for f in c.position+c.rotation+c.scale {bytes.append(le(f.bitPattern))}; let name=Data(c.name.utf8); bytes.append(le(UInt32(name.count)));bytes.append(name);bytes.append(Data(repeating:0,count:(4-name.count%4)%4));bytes.append(le(UInt32(bitPattern:c.hash)));bytes.append(le(UInt32(bitPattern:c.parent)));edits.append((bone,bytes))
+  }}
+  for (bone,bytes) in edits.sorted(by:{$0.0.offset>$1.0.offset}) {body.replaceSubrange(bone.offset..<bone.offset+bone.length,with:bytes)}
+  guard body.count<=obj.size else {throw Failure(message:"El pack supera el espacio disponible")}
+  let size=body.count;body.append(Data(repeating:0,count:obj.size-size));result.replaceSubrange(128+obj.start..<128+obj.start+obj.size,with:body);result.replaceSubrange(128+obj.sizeField..<128+obj.sizeField+4,with:le(UInt32(size)))
+ }
+ return result
+}
+struct Output: FileDocument { static var readableContentTypes:[UTType]{[.data]}; var data:Data; init(data:Data){self.data=data};init(configuration:ReadConfiguration)throws{data=configuration.file.regularFileContents ?? Data()};func fileWrapper(configuration:WriteConfiguration)throws->FileWrapper{FileWrapper(regularFileWithContents:data)} }
+@main struct PantherApp: App { var body:some Scene {WindowGroup{MainView().preferredColorScheme(.dark)}} }
+struct MainView: View {
+ @State private var packs:[Pack]=(try? JSONDecoder().decode([Pack].self,from:UserDefaults.standard.data(forKey:"packs") ?? Data())) ?? [initial]
+ @State private var selected=Set<UUID>()
+ @State private var source:Data?
+ @State private var filename="assetindexer"
+ @State private var importing=false
+ @State private var exporting=false
+ @State private var output:Output?
+ @State private var message=""
+ private let accent=Color(red:1,green:0.14,blue:0.30)
+ private let panel=Color(red:0.11,green:0.06,blue:0.08)
+ func tile<V:View>(@ViewBuilder content:()->V)->some View {
+  content().padding(16).frame(maxWidth:.infinity,alignment:.leading).background(panel,in:RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).strokeBorder(accent.opacity(0.3),lineWidth:1))
+ }
+ var body:some View {
+  ScrollView {
+   VStack(spacing:18) {
+    ZStack {
+     Circle().stroke(accent.opacity(0.18),lineWidth:1).frame(width:116,height:116)
+     Circle().stroke(accent.opacity(0.7),style:StrokeStyle(lineWidth:1,dash:[12,5])).frame(width:94,height:94)
+     Image(systemName:"cpu").font(.system(size:46,weight:.light)).foregroundStyle(accent).shadow(color:accent.opacity(0.8),radius:12)
+    }.padding(.top,16)
+    VStack(spacing:6){Text("ASSET EDITOR").font(.system(size:30,weight:.black,design:.monospaced)).foregroundStyle(accent);Text("C Y B E R  R E D").font(.caption.weight(.semibold)).foregroundStyle(.secondary)}
+    Button { importing=true } label: {tile {HStack(spacing:14){Image(systemName:"folder.open").font(.title2).foregroundStyle(accent);VStack(alignment:.leading,spacing:5){Text("Importar archivo").font(.headline);Text(source == nil ? "assetindexer" : filename).font(.caption).foregroundStyle(.secondary).lineLimit(1)};Spacer();Image(systemName:"chevron.right").foregroundStyle(accent)}}}.buttonStyle(.plain)
+    HStack{Text("PACKS PREMIUM").font(.caption.weight(.bold)).foregroundStyle(accent);Spacer();Text("\(packs.count) DISPONIBLES").font(.caption2).foregroundStyle(.secondary)}
+    ForEach(packs){p in tile {Toggle(isOn:Binding(get:{selected.contains(p.id)},set:{v in if v {selected.insert(p.id)}else{selected.remove(p.id)};output=nil})){HStack(spacing:12){Image(systemName:"bolt.fill").foregroundStyle(accent);Text(p.name).font(.headline)}}.tint(accent)}}
+    HStack{Text("Seleccionados").foregroundStyle(.secondary);Spacer();Text("\(selected.count)").font(.title2.monospacedDigit().bold()).foregroundStyle(accent)}.padding(.horizontal,4)
+    Button {do{guard let source else{throw Failure(message:"Selecciona un archivo")};output=Output(data:try edit(source,packs.filter{selected.contains($0.id)}));message="Archivo preparado para exportar"}catch{output=nil;message=error.localizedDescription}} label:{Label("APLICAR PACKS",systemImage:"bolt.fill").font(.headline).frame(maxWidth:.infinity).padding(17).background(accent,in:RoundedRectangle(cornerRadius:12)).foregroundStyle(.black)}.disabled(source==nil || selected.isEmpty).opacity(source==nil || selected.isEmpty ? 0.45:1)
+    Button {exporting=true} label:{Label("EXPORTAR ARCHIVO",systemImage:"square.and.arrow.up").font(.headline).frame(maxWidth:.infinity).padding(15).foregroundStyle(accent).overlay(RoundedRectangle(cornerRadius:12).strokeBorder(accent,lineWidth:1))}.disabled(output==nil).opacity(output==nil ? 0.45:1)
+    if !message.isEmpty {Text(message).font(.footnote).foregroundStyle(.secondary)}
+    Text("CYBER RED  /  V1.0").font(.caption2.monospaced()).foregroundStyle(.secondary).padding(.top,8)
+   }.padding(20)
+  }.background(Color(red:0.035,green:0.025,blue:0.03).ignoresSafeArea()).tint(accent)
+  .fileImporter(isPresented:$importing,allowedContentTypes:[.data]){r in do{let u=try r.get();let access=u.startAccessingSecurityScopedResource();defer{if access{u.stopAccessingSecurityScopedResource()}};source=try Data(contentsOf:u);filename=u.lastPathComponent;output=nil;message="Archivo cargado"}catch{message=error.localizedDescription}}
+  .fileExporter(isPresented:$exporting,document:output,contentType:.data,defaultFilename:filename){r in switch r{case .success:message="Copia guardada";case .failure(let e):message=e.localizedDescription}}
+ }
+}

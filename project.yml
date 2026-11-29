@@ -1,0 +1,17 @@
+name: PantherAssetEditor
+options:
+  deploymentTarget:
+    iOS: '16.0'
+targets:
+  PantherAssetEditor:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.panther.asseteditor
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Panther Asset Editor
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        SWIFT_VERSION: '5.0'
+        CODE_SIGNING_ALLOWED: NO
