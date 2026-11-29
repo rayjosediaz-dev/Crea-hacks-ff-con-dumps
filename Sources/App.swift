@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 import CryptoKit
 struct Bone: Codable { var hash:Int32; var offset:Int; var length:Int }
@@ -35,6 +36,7 @@ struct MainView: View {
  @State private var source:Data?
  @State private var filename="assetindexer"
  @State private var importing=false
+ @State private var loading=false
  @State private var exporting=false
  @State private var output:Output?
  @State private var message=""
@@ -52,17 +54,53 @@ struct MainView: View {
      Image(systemName:"cpu").font(.system(size:46,weight:.light)).foregroundStyle(accent).shadow(color:accent.opacity(0.8),radius:12)
     }.padding(.top,16)
     VStack(spacing:6){Text("ASSET EDITOR").font(.system(size:30,weight:.black,design:.monospaced)).foregroundStyle(accent);Text("C Y B E R  R E D").font(.caption.weight(.semibold)).foregroundStyle(.secondary)}
-    Button { importing=true } label: {tile {HStack(spacing:14){Image(systemName:"folder.open").font(.title2).foregroundStyle(accent);VStack(alignment:.leading,spacing:5){Text("Importar archivo").font(.headline);Text(source == nil ? "assetindexer" : filename).font(.caption).foregroundStyle(.secondary).lineLimit(1)};Spacer();Image(systemName:"chevron.right").foregroundStyle(accent)}}}.buttonStyle(.plain)
+    Button { importing=true; message="Selecciona un archivo" } label: {tile {HStack(spacing:14){Image(systemName:"folder.open").font(.title2).foregroundStyle(accent);VStack(alignment:.leading,spacing:5){Text("Importar archivo").font(.headline);Text(loading ? "Importando…" : (source == nil ? "assetindexer" : filename)).font(.caption).foregroundStyle(.secondary).lineLimit(1)};Spacer();Image(systemName:"chevron.right").foregroundStyle(accent)}}}.buttonStyle(.plain)
+    if loading { ProgressView("Importando archivo…") }; if !message.isEmpty { Text(message).font(.footnote).foregroundStyle(.secondary) }
     HStack{Text("PACKS PREMIUM").font(.caption.weight(.bold)).foregroundStyle(accent);Spacer();Text("\(packs.count) DISPONIBLES").font(.caption2).foregroundStyle(.secondary)}
     ForEach(packs){p in tile {Toggle(isOn:Binding(get:{selected.contains(p.id)},set:{v in if v {selected.insert(p.id)}else{selected.remove(p.id)};output=nil})){HStack(spacing:12){Image(systemName:"bolt.fill").foregroundStyle(accent);Text(p.name).font(.headline)}}.tint(accent)}}
     HStack{Text("Seleccionados").foregroundStyle(.secondary);Spacer();Text("\(selected.count)").font(.title2.monospacedDigit().bold()).foregroundStyle(accent)}.padding(.horizontal,4)
     Button {do{guard let source else{throw Failure(message:"Selecciona un archivo")};output=Output(data:try edit(source,packs.filter{selected.contains($0.id)}));message="Archivo preparado para exportar"}catch{output=nil;message=error.localizedDescription}} label:{Label("APLICAR PACKS",systemImage:"bolt.fill").font(.headline).frame(maxWidth:.infinity).padding(17).background(accent,in:RoundedRectangle(cornerRadius:12)).foregroundStyle(.black)}.disabled(source==nil || selected.isEmpty).opacity(source==nil || selected.isEmpty ? 0.45:1)
     Button {exporting=true} label:{Label("EXPORTAR ARCHIVO",systemImage:"square.and.arrow.up").font(.headline).frame(maxWidth:.infinity).padding(15).foregroundStyle(accent).overlay(RoundedRectangle(cornerRadius:12).strokeBorder(accent,lineWidth:1))}.disabled(output==nil).opacity(output==nil ? 0.45:1)
-    if !message.isEmpty {Text(message).font(.footnote).foregroundStyle(.secondary)}
+
     Text("CYBER RED  /  V1.0").font(.caption2.monospaced()).foregroundStyle(.secondary).padding(.top,8)
    }.padding(20)
   }.onAppear { for i in packs.indices where packs[i].name == "Pack 01" { packs[i].name = "Cuello" }; if let data = try? JSONEncoder().encode(packs) { UserDefaults.standard.set(data, forKey: "packs") } }.background(Color(red:0.035,green:0.025,blue:0.03).ignoresSafeArea()).tint(accent)
-  .fileImporter(isPresented:$importing,allowedContentTypes:[.item]){r in do{let u=try r.get();let access=u.startAccessingSecurityScopedResource();defer{if access{u.stopAccessingSecurityScopedResource()}};source=try Data(contentsOf:u);filename=u.lastPathComponent;output=nil;message="Archivo cargado"}catch{message=error.localizedDescription}}
+  .sheet(isPresented:$importing) {
+   ImportPicker { url in
+    importing=false
+    guard let url else { message="Importación cancelada"; return }
+    loading=true; source=nil; output=nil; message="Importando archivo…"
+    DispatchQueue.global(qos:.userInitiated).async {
+     let access=url.startAccessingSecurityScopedResource()
+     defer { if access { url.stopAccessingSecurityScopedResource() } }
+     do {
+      let data=try Data(contentsOf:url)
+      guard !data.isEmpty else { throw Failure(message:"El archivo está vacío") }
+      DispatchQueue.main.async { source=data; filename=url.lastPathComponent; loading=false; message="Archivo cargado: "+ByteCountFormatter.string(fromByteCount:Int64(data.count),countStyle:.file) }
+     } catch {
+      DispatchQueue.main.async { loading=false; message="Error de lectura: "+error.localizedDescription }
+     }
+    }
+   }
+  }
   .fileExporter(isPresented:$exporting,document:output,contentType:.data,defaultFilename:filename){r in switch r{case .success:message="Copia guardada";case .failure(let e):message=e.localizedDescription}}
+ }
+}
+
+struct ImportPicker: UIViewControllerRepresentable {
+ var completion: (URL?) -> Void
+ func makeCoordinator() -> Coordinator { Coordinator(completion) }
+ func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+  let picker=UIDocumentPickerViewController(forOpeningContentTypes:[.item],asCopy:true)
+  picker.allowsMultipleSelection=false
+  picker.delegate=context.coordinator
+  return picker
+ }
+ func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+ final class Coordinator: NSObject, UIDocumentPickerDelegate {
+  let completion:(URL?) -> Void
+  init(_ completion:@escaping (URL?) -> Void) { self.completion=completion }
+  func documentPicker(_ controller:UIDocumentPickerViewController,didPickDocumentsAt urls:[URL]) { completion(urls.first) }
+  func documentPickerWasCancelled(_ controller:UIDocumentPickerViewController) { completion(nil) }
  }
 }
