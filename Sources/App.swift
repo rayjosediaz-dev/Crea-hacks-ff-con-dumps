@@ -6,7 +6,7 @@ struct Resource: Codable { var name:String; var start:Int; var size:Int; var siz
 struct Layout: Codable { var sha:String; var objects:[Resource] }
 struct Change: Codable { var hash:Int32; var position:[Float]; var rotation:[Float]; var scale:[Float]; var name:String; var parent:Int32 }
 struct Pack: Codable, Identifiable { var id=UUID(); var name:String; var targets:[String]; var changes:[Change] }
-let initial=Pack(name:"Pack 01",targets:["BaseBoneMale_Mesh","BaseBoneFemale_Mesh"],changes:[Change(hash:-1197037021,position:[-0.305083,-0.003953743,-2e-6],rotation:[0,2.686321,-8e-6,-1.3e-5],scale:[1.5555551,1.5555551,1.5555551],name:"bone_Head",parent:-1541408846)])
+let initial=Pack(name:"Cuello",targets:["BaseBoneMale_Mesh","BaseBoneFemale_Mesh"],changes:[Change(hash:-1197037021,position:[-0.305083,-0.003953743,-2e-6],rotation:[0,2.686321,-8e-6,-1.3e-5],scale:[1.5555551,1.5555551,1.5555551],name:"bone_Head",parent:-1541408846)])
 struct Failure: LocalizedError { var message:String; var errorDescription:String? { message } }
 func le(_ n:UInt32)->Data { var x=n.littleEndian; return withUnsafeBytes(of:&x){Data($0)} }
 func edit(_ input:Data,_ packs:[Pack]) throws -> Data {
@@ -61,8 +61,8 @@ struct MainView: View {
     if !message.isEmpty {Text(message).font(.footnote).foregroundStyle(.secondary)}
     Text("CYBER RED  /  V1.0").font(.caption2.monospaced()).foregroundStyle(.secondary).padding(.top,8)
    }.padding(20)
-  }.background(Color(red:0.035,green:0.025,blue:0.03).ignoresSafeArea()).tint(accent)
-  .fileImporter(isPresented:$importing,allowedContentTypes:[.data]){r in do{let u=try r.get();let access=u.startAccessingSecurityScopedResource();defer{if access{u.stopAccessingSecurityScopedResource()}};source=try Data(contentsOf:u);filename=u.lastPathComponent;output=nil;message="Archivo cargado"}catch{message=error.localizedDescription}}
+  }.onAppear { for i in packs.indices where packs[i].name == "Pack 01" { packs[i].name = "Cuello" }; if let data = try? JSONEncoder().encode(packs) { UserDefaults.standard.set(data, forKey: "packs") } }.background(Color(red:0.035,green:0.025,blue:0.03).ignoresSafeArea()).tint(accent)
+  .fileImporter(isPresented:$importing,allowedContentTypes:[.item]){r in do{let u=try r.get();let access=u.startAccessingSecurityScopedResource();defer{if access{u.stopAccessingSecurityScopedResource()}};source=try Data(contentsOf:u);filename=u.lastPathComponent;output=nil;message="Archivo cargado"}catch{message=error.localizedDescription}}
   .fileExporter(isPresented:$exporting,document:output,contentType:.data,defaultFilename:filename){r in switch r{case .success:message="Copia guardada";case .failure(let e):message=e.localizedDescription}}
  }
 }
