@@ -6,8 +6,8 @@ struct Bone: Codable { var hash:Int32; var offset:Int; var length:Int }
 struct Resource: Codable { var name:String; var start:Int; var size:Int; var sizeField:Int; var bones:[Bone] }
 struct Layout: Codable { var sha:String; var objects:[Resource] }
 struct Change: Codable { var hash:Int32; var position:[Float]; var rotation:[Float]; var scale:[Float]; var name:String; var parent:Int32 }
-struct Pack: Codable, Identifiable { var id=UUID(); var name:String; var targets:[String]; var changes:[Change] }
-let initial=Pack(name:"Cuello",targets:["BaseBoneMale_Mesh","BaseBoneFemale_Mesh"],changes:[Change(hash:-1197037021,position:[-0.305083,-0.003953743,-2e-6],rotation:[0,2.686321,-8e-6,-1.3e-5],scale:[1.5555551,1.5555551,1.5555551],name:"bone_Head",parent:-1541408846)])
+struct Pack: Codable, Identifiable { var id=UUID(); var name:String; var targets:[String]; var changes:[Change]; var femaleChanges:[Change]? = nil; func changesFor(_ target:String)->[Change] { target == "BaseBoneFemale_Mesh" ? (femaleChanges ?? changes) : changes } }
+let initial=Pack(name:"Cuello",targets:["BaseBoneMale_Mesh","BaseBoneFemale_Mesh"],changes:[Change(hash:-1197037021,position:[-0.305083,-0.003953743,-2e-6],rotation:[0,2.686321,-8e-6,-1.3e-5],scale:[1.5555551,1.5555551,1.5555551],name:"bone_Head",parent:-1541408846)],femaleChanges:[Change(hash:-1197037021,position:[-0.305083,-0.003953743,-2e-6],rotation:[0,2.686321,-8e-6,-1.3e-5],scale:[1.5,1.5,1.5],name:"bone_Head",parent:-1541408846)])
 struct Failure: LocalizedError { var message:String; var errorDescription:String? { message } }
 func le(_ n:UInt32)->Data { var x=n.littleEndian; return withUnsafeBytes(of:&x){Data($0)} }
 func edit(_ input:Data,_ packs:[Pack]) throws -> Data {
@@ -18,7 +18,7 @@ func edit(_ input:Data,_ packs:[Pack]) throws -> Data {
  for pack in packs { guard !pack.targets.isEmpty, Set(pack.targets).isSubset(of:Set(layout.objects.map{$0.name})), !pack.changes.isEmpty else {throw Failure(message:"Pack inválido")}}
  for obj in layout.objects {
   var body=Data(input[(128+obj.start)..<(128+obj.start+obj.size)]); var edits:[(Bone,Data)]=[]; var seen=Set<Int32>()
-  for pack in packs where pack.targets.contains(obj.name) { for c in pack.changes {
+  for pack in packs where pack.targets.contains(obj.name) { for c in pack.changesFor(obj.name) {
    guard seen.insert(c.hash).inserted, let bone=obj.bones.first(where:{$0.hash==c.hash}), c.position.count==3,c.rotation.count==4,c.scale.count==3, (c.position+c.rotation+c.scale).allSatisfy({$0.isFinite}), !c.name.isEmpty,c.name.utf8.count<=256 else {throw Failure(message:"Código inválido, desconocido o en conflicto: \(c.hash)")}
    var bytes=Data(); for f in c.position+c.rotation+c.scale {bytes.append(le(f.bitPattern))}; let name=Data(c.name.utf8); bytes.append(le(UInt32(name.count)));bytes.append(name);bytes.append(Data(repeating:0,count:(4-name.count%4)%4));bytes.append(le(UInt32(bitPattern:c.hash)));bytes.append(le(UInt32(bitPattern:c.parent)));edits.append((bone,bytes))
   }}
@@ -76,7 +76,7 @@ struct MainView: View {
     } label: { Label("COMPARTIR ARCHIVO",systemImage:"square.and.arrow.up").font(.headline).frame(maxWidth:.infinity).padding(15).foregroundStyle(accent).overlay(RoundedRectangle(cornerRadius:12).strokeBorder(accent,lineWidth:1)) }.disabled(output==nil).opacity(output==nil ? 0.45:1)
     Text("CYBER RED  /  V1.0").font(.caption2.monospaced()).foregroundStyle(.secondary).padding(.top,8)
    }.padding(20)
-  }.onAppear { for i in packs.indices where packs[i].name == "Pack 01" { packs[i].name = "Cuello" }; if let data = try? JSONEncoder().encode(packs) { UserDefaults.standard.set(data, forKey: "packs") } }.background(Color(red:0.035,green:0.025,blue:0.03).ignoresSafeArea()).tint(accent)
+  }.onAppear { for i in packs.indices where packs[i].name == "Pack 01" || packs[i].name == "Cuello" { packs[i].name = "Cuello"; packs[i].changes = initial.changes; packs[i].femaleChanges = initial.femaleChanges }; if let data = try? JSONEncoder().encode(packs) { UserDefaults.standard.set(data, forKey: "packs") } }.background(Color(red:0.035,green:0.025,blue:0.03).ignoresSafeArea()).tint(accent)
   .sheet(isPresented:$importing) {
    ImportPicker { url in
     importing=false
