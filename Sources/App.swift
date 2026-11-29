@@ -8,6 +8,7 @@ struct Layout: Codable { var sha:String; var objects:[Resource] }
 struct Change: Codable { var hash:Int32; var position:[Float]; var rotation:[Float]; var scale:[Float]; var name:String; var parent:Int32 }
 struct Pack: Codable, Identifiable { var id=UUID(); var name:String; var targets:[String]; var changes:[Change]; var femaleChanges:[Change]? = nil; func changesFor(_ target:String)->[Change] { target == "BaseBoneFemale_Mesh" ? (femaleChanges ?? changes) : changes } }
 let initial=Pack(name:"Cuello",targets:["BaseBoneMale_Mesh","BaseBoneFemale_Mesh"],changes:[Change(hash:-1197037021,position:[-0.305083,-0.003953743,-2e-6],rotation:[0,2.686321,-8e-6,-1.3e-5],scale:[1.5555551,1.5555551,1.5555551],name:"bone_Head",parent:-1541408846)],femaleChanges:[Change(hash:-1197037021,position:[-0.305083,-0.003953743,-2e-6],rotation:[0,2.686321,-8e-6,-1.3e-5],scale:[1.5,1.5,1.5],name:"bone_Head",parent:-1541408846)])
+let pecho=Pack(name:"Pecho",targets:["BaseBoneMale_Mesh","BaseBoneFemale_Mesh"],changes:[Change(hash:-1197037021,position:[-0.086620286,0,0],rotation:[-0.0,-3.1463483e-7,0.11343982,0.9935449],scale:[1.5555556,1.5555556,1.5555556],name:"bone_Head",parent:1892485702)],femaleChanges:[Change(hash:-1197037021,position:[-0.086620286,0,0],rotation:[-0.0,-3.1463483e-7,0.11343982,0.9935449],scale:[1.5,1.5,1.5],name:"bone_Head",parent:1892485702)])
 struct Failure: LocalizedError { var message:String; var errorDescription:String? { message } }
 func le(_ n:UInt32)->Data { var x=n.littleEndian; return withUnsafeBytes(of:&x){Data($0)} }
 func edit(_ input:Data,_ packs:[Pack]) throws -> Data {
@@ -31,7 +32,7 @@ func edit(_ input:Data,_ packs:[Pack]) throws -> Data {
 struct Output: FileDocument { static var readableContentTypes:[UTType]{[.data]}; var data:Data; init(data:Data){self.data=data};init(configuration:ReadConfiguration)throws{data=configuration.file.regularFileContents ?? Data()};func fileWrapper(configuration:WriteConfiguration)throws->FileWrapper{FileWrapper(regularFileWithContents:data)} }
 @main struct PantherApp: App { var body:some Scene {WindowGroup{MainView().preferredColorScheme(.dark)}} }
 struct MainView: View {
- @State private var packs:[Pack]=(try? JSONDecoder().decode([Pack].self,from:UserDefaults.standard.data(forKey:"packs") ?? Data())) ?? [initial]
+ @State private var packs:[Pack]=(try? JSONDecoder().decode([Pack].self,from:UserDefaults.standard.data(forKey:"packs") ?? Data())) ?? [initial,pecho]
  @State private var selected=Set<UUID>()
  @State private var source:Data?
  @State private var filename="assetindexer"
@@ -76,7 +77,7 @@ struct MainView: View {
     } label: { Label("COMPARTIR ARCHIVO",systemImage:"square.and.arrow.up").font(.headline).frame(maxWidth:.infinity).padding(15).foregroundStyle(accent).overlay(RoundedRectangle(cornerRadius:12).strokeBorder(accent,lineWidth:1)) }.disabled(output==nil).opacity(output==nil ? 0.45:1)
     Text("CYBER RED  /  V1.0").font(.caption2.monospaced()).foregroundStyle(.secondary).padding(.top,8)
    }.padding(20)
-  }.onAppear { for i in packs.indices where packs[i].name == "Pack 01" || packs[i].name == "Cuello" { packs[i].name = "Cuello"; packs[i].changes = initial.changes; packs[i].femaleChanges = initial.femaleChanges }; if let data = try? JSONEncoder().encode(packs) { UserDefaults.standard.set(data, forKey: "packs") } }.background(Color(red:0.035,green:0.025,blue:0.03).ignoresSafeArea()).tint(accent)
+  }.onAppear { if !packs.contains(where:{$0.name == "Pecho"}) { packs.append(pecho) }; for i in packs.indices where packs[i].name == "Pack 01" || packs[i].name == "Cuello" { packs[i].name = "Cuello"; packs[i].changes = initial.changes; packs[i].femaleChanges = initial.femaleChanges }; if let data = try? JSONEncoder().encode(packs) { UserDefaults.standard.set(data, forKey: "packs") } }.background(Color(red:0.035,green:0.025,blue:0.03).ignoresSafeArea()).tint(accent)
   .sheet(isPresented:$importing) {
    ImportPicker { url in
     importing=false
