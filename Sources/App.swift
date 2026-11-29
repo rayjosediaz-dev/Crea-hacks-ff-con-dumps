@@ -38,6 +38,8 @@ struct MainView: View {
  @State private var importing=false
  @State private var loading=false
  @State private var exporting=false
+ @State private var sharing=false
+ @State private var shareURL:URL?
  @State private var output:Output?
  @State private var message=""
  private let accent=Color(red:1,green:0.14,blue:0.30)
@@ -62,6 +64,16 @@ struct MainView: View {
     Button {do{guard let source else{throw Failure(message:"Selecciona un archivo")};output=Output(data:try edit(source,packs.filter{selected.contains($0.id)}));message="Archivo preparado para exportar"}catch{output=nil;message=error.localizedDescription}} label:{Label("APLICAR PACKS",systemImage:"bolt.fill").font(.headline).frame(maxWidth:.infinity).padding(17).background(accent,in:RoundedRectangle(cornerRadius:12)).foregroundStyle(.black)}.disabled(source==nil || selected.isEmpty).opacity(source==nil || selected.isEmpty ? 0.45:1)
     Button {exporting=true} label:{Label("EXPORTAR ARCHIVO",systemImage:"square.and.arrow.up").font(.headline).frame(maxWidth:.infinity).padding(15).foregroundStyle(accent).overlay(RoundedRectangle(cornerRadius:12).strokeBorder(accent,lineWidth:1))}.disabled(output==nil).opacity(output==nil ? 0.45:1)
 
+    Button {
+     do {
+      guard let output else { return }
+      let folder=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+      try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+      let url=folder.appendingPathComponent(filename)
+      try output.data.write(to:url,options:.atomic)
+      shareURL=url; sharing=true
+     } catch { message="Error al compartir: "+error.localizedDescription }
+    } label: { Label("COMPARTIR ARCHIVO",systemImage:"square.and.arrow.up").font(.headline).frame(maxWidth:.infinity).padding(15).foregroundStyle(accent).overlay(RoundedRectangle(cornerRadius:12).strokeBorder(accent,lineWidth:1)) }.disabled(output==nil).opacity(output==nil ? 0.45:1)
     Text("CYBER RED  /  V1.0").font(.caption2.monospaced()).foregroundStyle(.secondary).padding(.top,8)
    }.padding(20)
   }.onAppear { for i in packs.indices where packs[i].name == "Pack 01" { packs[i].name = "Cuello" }; if let data = try? JSONEncoder().encode(packs) { UserDefaults.standard.set(data, forKey: "packs") } }.background(Color(red:0.035,green:0.025,blue:0.03).ignoresSafeArea()).tint(accent)
@@ -83,6 +95,9 @@ struct MainView: View {
     }
    }
   }
+  .sheet(isPresented:$sharing,onDismiss:{ if let url=shareURL { try? FileManager.default.removeItem(at:url.deletingLastPathComponent()) }; shareURL=nil }) {
+   if let url=shareURL { ShareSheet(url:url) }
+  }
   .fileExporter(isPresented:$exporting,document:output,contentType:.data,defaultFilename:filename){r in switch r{case .success:message="Copia guardada";case .failure(let e):message=e.localizedDescription}}
  }
 }
@@ -103,4 +118,12 @@ struct ImportPicker: UIViewControllerRepresentable {
   func documentPicker(_ controller:UIDocumentPickerViewController,didPickDocumentsAt urls:[URL]) { completion(urls.first) }
   func documentPickerWasCancelled(_ controller:UIDocumentPickerViewController) { completion(nil) }
  }
+}
+
+struct ShareSheet: UIViewControllerRepresentable {
+ let url:URL
+ func makeUIViewController(context:Context)->UIActivityViewController {
+  UIActivityViewController(activityItems:[url],applicationActivities:nil)
+ }
+ func updateUIViewController(_ controller:UIActivityViewController,context:Context) {}
 }
