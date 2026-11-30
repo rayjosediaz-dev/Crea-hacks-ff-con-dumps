@@ -6,7 +6,10 @@ targets:
   PantherAssetEditor:
     type: application
     platform: iOS
-    sources: [Sources]
+    sources:
+      - path: Sources
+      - path: 'Interfaz futurista Panther iOS en neón.png'
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.panther.asseteditor
