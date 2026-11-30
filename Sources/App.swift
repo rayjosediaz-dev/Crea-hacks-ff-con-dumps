@@ -40,13 +40,13 @@ struct MainView: View {
  @State private var filename="assetindexer"
  @State private var importing=false
  @State private var loading=false
- @State private var exporting=false
+ @State private var ringAngle=0.0
  @State private var sharing=false
  @State private var shareURL:URL?
  @State private var output:Output?
  @State private var message=""
- private let accent=Color(red:1,green:0.14,blue:0.30)
- private let panel=Color(red:0.11,green:0.06,blue:0.08)
+ private let accent=Color(red:0.67,green:0.28,blue:1)
+ private let panel=Color(red:0.10,green:0.08,blue:0.15)
  func tile<V:View>(@ViewBuilder content:()->V)->some View {
   content().padding(16).frame(maxWidth:.infinity,alignment:.leading).background(panel,in:RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).strokeBorder(accent.opacity(0.3),lineWidth:1))
  }
@@ -55,17 +55,16 @@ struct MainView: View {
    VStack(spacing:18) {
     ZStack {
      Circle().stroke(accent.opacity(0.18),lineWidth:1).frame(width:116,height:116)
-     Circle().stroke(accent.opacity(0.7),style:StrokeStyle(lineWidth:1,dash:[12,5])).frame(width:94,height:94)
+     Circle().stroke(accent.opacity(0.7),style:StrokeStyle(lineWidth:1,dash:[12,5])).frame(width:94,height:94).rotationEffect(.degrees(ringAngle)).onAppear { withAnimation(.linear(duration:8).repeatForever(autoreverses:false)) { ringAngle=360 } }
      Image(systemName:"cpu").font(.system(size:46,weight:.light)).foregroundStyle(accent).shadow(color:accent.opacity(0.8),radius:12)
     }.padding(.top,16)
-    VStack(spacing:6){Text("ASSET EDITOR").font(.system(size:30,weight:.black,design:.monospaced)).foregroundStyle(accent);Text("C Y B E R  R E D").font(.caption.weight(.semibold)).foregroundStyle(.secondary)}
+    VStack(spacing:6){Text("ASSET EDITOR").font(.system(size:30,weight:.black,design:.monospaced)).foregroundStyle(LinearGradient(colors:[.white,.gray,.white],startPoint:.top,endPoint:.bottom));Text("C Y B E R  R G B").font(.caption.weight(.semibold)).foregroundStyle(.secondary)}
     Button { importing=true; message="Selecciona un archivo" } label: {tile {HStack(spacing:14){Image(systemName:"folder.open").font(.title2).foregroundStyle(accent);VStack(alignment:.leading,spacing:5){Text("Importar archivo").font(.headline);Text(loading ? "Importando…" : (source == nil ? "assetindexer" : filename)).font(.caption).foregroundStyle(.secondary).lineLimit(1)};Spacer();Image(systemName:"chevron.right").foregroundStyle(accent)}}}.buttonStyle(.plain)
     if loading { ProgressView("Importando archivo…") }; if !message.isEmpty { Text(message).font(.footnote).foregroundStyle(.secondary) }
     HStack{Text("PACKS PREMIUM").font(.caption.weight(.bold)).foregroundStyle(accent);Spacer();Text("\(packs.count) DISPONIBLES").font(.caption2).foregroundStyle(.secondary)}
-    ForEach(packs){p in tile {Toggle(isOn:Binding(get:{selected.contains(p.id)},set:{v in if v {selected.insert(p.id)}else{selected.remove(p.id)};output=nil})){HStack(spacing:12){Image(systemName:"bolt.fill").foregroundStyle(accent);Text(p.name).font(.headline)}}.tint(accent)}}
+    ScrollView { VStack(spacing:8) { ForEach(packs){p in tile {Toggle(isOn:Binding(get:{selected.contains(p.id)},set:{v in if v {selected.insert(p.id)}else{selected.remove(p.id)};output=nil})){HStack(spacing:12){Image(systemName:"bolt.fill").foregroundStyle(accent);Text(p.name).font(.headline)}}.tint(accent)}} }.padding(2) }.frame(height:264)
     HStack{Text("Seleccionados").foregroundStyle(.secondary);Spacer();Text("\(selected.count)").font(.title2.monospacedDigit().bold()).foregroundStyle(accent)}.padding(.horizontal,4)
     Button {do{guard let source else{throw Failure(message:"Selecciona un archivo")};output=Output(data:try edit(source,packs.filter{selected.contains($0.id)}));message="Archivo preparado para exportar"}catch{output=nil;message=error.localizedDescription}} label:{Label("APLICAR PACKS",systemImage:"bolt.fill").font(.headline).frame(maxWidth:.infinity).padding(17).background(accent,in:RoundedRectangle(cornerRadius:12)).foregroundStyle(.black)}.disabled(source==nil || selected.isEmpty).opacity(source==nil || selected.isEmpty ? 0.45:1)
-    Button {exporting=true} label:{Label("EXPORTAR ARCHIVO",systemImage:"square.and.arrow.up").font(.headline).frame(maxWidth:.infinity).padding(15).foregroundStyle(accent).overlay(RoundedRectangle(cornerRadius:12).strokeBorder(accent,lineWidth:1))}.disabled(output==nil).opacity(output==nil ? 0.45:1)
 
     Button {
      do {
@@ -77,9 +76,9 @@ struct MainView: View {
       shareURL=url; sharing=true
      } catch { message="Error al compartir: "+error.localizedDescription }
     } label: { Label("COMPARTIR ARCHIVO",systemImage:"square.and.arrow.up").font(.headline).frame(maxWidth:.infinity).padding(15).foregroundStyle(accent).overlay(RoundedRectangle(cornerRadius:12).strokeBorder(accent,lineWidth:1)) }.disabled(output==nil).opacity(output==nil ? 0.45:1)
-    Text("CYBER RED  /  V1.0").font(.caption2.monospaced()).foregroundStyle(.secondary).padding(.top,8)
+    Text("CYBER RGB  /  V1.0").font(.caption2.monospaced()).foregroundStyle(.secondary).padding(.top,8)
    }.padding(20)
-  }.onAppear { if let index = packs.firstIndex(where:{$0.name == "Head"}) { let item = packs.remove(at:index); packs.insert(item,at:0) } else { packs.insert(head,at:0) }; if !packs.contains(where:{$0.name == "Pecho"}) { packs.append(pecho) }; if let index = packs.firstIndex(where:{$0.name == "Sintura" || $0.name == "Cintura"}) { var item = packs.remove(at:index); item.name = "Cintura"; packs.append(item) } else { packs.append(sintura) }; for i in packs.indices where packs[i].name == "Pack 01" || packs[i].name == "Cuello" { packs[i].name = "Cuello"; packs[i].changes = initial.changes; packs[i].femaleChanges = initial.femaleChanges }; if let data = try? JSONEncoder().encode(packs) { UserDefaults.standard.set(data, forKey: "packs") } }.background(Color(red:0.035,green:0.025,blue:0.03).ignoresSafeArea()).tint(accent)
+  }.onAppear { if let index = packs.firstIndex(where:{$0.name == "Head"}) { let item = packs.remove(at:index); packs.insert(item,at:0) } else { packs.insert(head,at:0) }; if !packs.contains(where:{$0.name == "Pecho"}) { packs.append(pecho) }; if let index = packs.firstIndex(where:{$0.name == "Sintura" || $0.name == "Cintura"}) { var item = packs.remove(at:index); item.name = "Cintura"; packs.append(item) } else { packs.append(sintura) }; for i in packs.indices where packs[i].name == "Pack 01" || packs[i].name == "Cuello" { packs[i].name = "Cuello"; packs[i].changes = initial.changes; packs[i].femaleChanges = initial.femaleChanges }; if let data = try? JSONEncoder().encode(packs) { UserDefaults.standard.set(data, forKey: "packs") } }.background(LinearGradient(colors:[Color.black,Color(red:0.10,green:0.04,blue:0.18),Color.black],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()).tint(accent)
   .sheet(isPresented:$importing) {
    ImportPicker { url in
     importing=false
@@ -101,7 +100,6 @@ struct MainView: View {
   .sheet(isPresented:$sharing,onDismiss:{ if let url=shareURL { try? FileManager.default.removeItem(at:url.deletingLastPathComponent()) }; shareURL=nil }) {
    if let url=shareURL { ShareSheet(url:url) }
   }
-  .fileExporter(isPresented:$exporting,document:output,contentType:.data,defaultFilename:filename){r in switch r{case .success:message="Copia guardada";case .failure(let e):message=e.localizedDescription}}
  }
 }
 
