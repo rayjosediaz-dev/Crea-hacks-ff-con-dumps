@@ -85,7 +85,6 @@ struct MainView: View {
     Text("CYBER RED  /  V1.0").font(.caption2.monospaced()).foregroundStyle(.secondary).padding(.top,8)
    }.padding(20)
   }.onAppear { if let index = packs.firstIndex(where:{$0.name == "Head"}) { let item = packs.remove(at:index); packs.insert(item,at:0) } else { packs.insert(head,at:0) }; if !packs.contains(where:{$0.name == "Pecho"}) { packs.append(pecho) }; if let index = packs.firstIndex(where:{$0.name == "Sintura" || $0.name == "Cintura"}) { var item = packs.remove(at:index); item.name = "Cintura"; packs.append(item) } else { packs.append(sintura) }; for i in packs.indices where packs[i].name == "Pack 01" || packs[i].name == "Cuello" { packs[i].name = "Cuello"; packs[i].changes = initial.changes; packs[i].femaleChanges = initial.femaleChanges }; if let data = try? JSONEncoder().encode(packs) { UserDefaults.standard.set(data, forKey: "packs") } }.background(LinearGradient(colors:[Color.black,accent.opacity(0.17),Color.black],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()).tint(accent)
-  .overlay { RoundedRectangle(cornerRadius:24).strokeBorder(rgb,lineWidth:2).padding(3).allowsHitTesting(false) }
   .confirmationDialog("Cambiar fondo",isPresented:$choosingTheme,titleVisibility:.visible) {
    ForEach(themeNames.indices,id:\.self) { index in Button(themeNames[index]) { visualTheme=index } }
    Button("Cancelar",role:.cancel) {}
