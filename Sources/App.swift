@@ -50,8 +50,8 @@ struct MainView: View {
  @State private var choosingTheme=false
  private let themeNames=["Azul eléctrico","Morado neón","Dorado premium","Verde esmeralda"]
  private let themeColors:[Color]=[.blue,.purple,.yellow,.green]
- private var accent:Color { themeColors[min(max(visualTheme,0),3)] }
- private var rgb:AngularGradient { AngularGradient(colors:[.red,.yellow,.green,.cyan,.blue,.purple,.red],center:.center,angle:.degrees(reduceMotion ? 0:ringAngle)) }
+ private var accent:Color { .red }
+ private var rgb:AngularGradient { AngularGradient(colors:[.red,.red.opacity(0.35),.red],center:.center,angle:.degrees(reduceMotion ? 0:ringAngle)) }
  private var panel:Color { Color(white:0.065) }
  func tile<V:View>(@ViewBuilder content:()->V)->some View {
   content().padding(16).frame(maxWidth:.infinity,alignment:.leading).background(panel,in:RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).strokeBorder(rgb,lineWidth:1.5))
@@ -64,8 +64,7 @@ struct MainView: View {
      Circle().stroke(accent.opacity(0.7),style:StrokeStyle(lineWidth:1,dash:[12,5])).frame(width:94,height:94).rotationEffect(.degrees(ringAngle)).onAppear { if !reduceMotion { withAnimation(.linear(duration:8).repeatForever(autoreverses:false)) { ringAngle=360 } } }
      Image(systemName:"cpu").font(.system(size:46,weight:.light)).foregroundStyle(accent).shadow(color:accent.opacity(0.8),radius:12)
     }.padding(.top,16)
-    VStack(spacing:6){Text("ASSET EDITOR").font(.system(size:30,weight:.black,design:.monospaced)).foregroundStyle(LinearGradient(colors:[.white,.gray,.white],startPoint:.top,endPoint:.bottom));Text("C Y B E R  R G B").font(.caption.weight(.semibold)).foregroundStyle(.secondary)}
-    Button { choosingTheme=true } label: { Label("Cambiar fondo",systemImage:"paintpalette").font(.subheadline.bold()).foregroundStyle(accent) }.buttonStyle(.plain)
+    VStack(spacing:6){Text("ASSET EDITOR").font(.system(size:30,weight:.black,design:.monospaced)).foregroundStyle(LinearGradient(colors:[.white,.gray,.white],startPoint:.top,endPoint:.bottom));Text("C Y B E R  R E D").font(.caption.weight(.semibold)).foregroundStyle(.secondary)}
     Button { importing=true; message="Selecciona un archivo" } label: {tile {HStack(spacing:14){Image(systemName:"folder.open").font(.title2).foregroundStyle(accent);VStack(alignment:.leading,spacing:5){Text("Importar archivo").font(.headline);Text(loading ? "Importando…" : (source == nil ? "assetindexer" : filename)).font(.caption).foregroundStyle(.secondary).lineLimit(1)};Spacer();Image(systemName:"chevron.right").foregroundStyle(accent)}}}.buttonStyle(.plain)
     if loading { ProgressView("Importando archivo…") }; if !message.isEmpty { Text(message).font(.footnote).foregroundStyle(.secondary) }
     HStack{Text("PACKS PREMIUM").font(.caption.weight(.bold)).foregroundStyle(accent);Spacer();Text("\(packs.count) DISPONIBLES").font(.caption2).foregroundStyle(.secondary)}
@@ -83,7 +82,7 @@ struct MainView: View {
       shareURL=url; sharing=true
      } catch { message="Error al compartir: "+error.localizedDescription }
     } label: { Label("COMPARTIR ARCHIVO",systemImage:"square.and.arrow.up").font(.headline).frame(maxWidth:.infinity).padding(15).foregroundStyle(accent).overlay(RoundedRectangle(cornerRadius:12).strokeBorder(accent,lineWidth:1)) }.disabled(output==nil).opacity(output==nil ? 0.45:1)
-    Text("CYBER RGB  /  V1.0").font(.caption2.monospaced()).foregroundStyle(.secondary).padding(.top,8)
+    Text("CYBER RED  /  V1.0").font(.caption2.monospaced()).foregroundStyle(.secondary).padding(.top,8)
    }.padding(20)
   }.onAppear { if let index = packs.firstIndex(where:{$0.name == "Head"}) { let item = packs.remove(at:index); packs.insert(item,at:0) } else { packs.insert(head,at:0) }; if !packs.contains(where:{$0.name == "Pecho"}) { packs.append(pecho) }; if let index = packs.firstIndex(where:{$0.name == "Sintura" || $0.name == "Cintura"}) { var item = packs.remove(at:index); item.name = "Cintura"; packs.append(item) } else { packs.append(sintura) }; for i in packs.indices where packs[i].name == "Pack 01" || packs[i].name == "Cuello" { packs[i].name = "Cuello"; packs[i].changes = initial.changes; packs[i].femaleChanges = initial.femaleChanges }; if let data = try? JSONEncoder().encode(packs) { UserDefaults.standard.set(data, forKey: "packs") } }.background(LinearGradient(colors:[Color.black,accent.opacity(0.17),Color.black],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()).tint(accent)
   .overlay { RoundedRectangle(cornerRadius:24).strokeBorder(rgb,lineWidth:2).padding(3).allowsHitTesting(false) }
