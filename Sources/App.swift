@@ -32,7 +32,7 @@ func edit(_ input:Data,_ packs:[Pack]) throws -> Data {
  return result
 }
 struct Output: FileDocument { static var readableContentTypes:[UTType]{[.data]}; var data:Data; init(data:Data){self.data=data};init(configuration:ReadConfiguration)throws{data=configuration.file.regularFileContents ?? Data()};func fileWrapper(configuration:WriteConfiguration)throws->FileWrapper{FileWrapper(regularFileWithContents:data)} }
-@main struct PantherApp: App { var body:some Scene {WindowGroup{MainView().preferredColorScheme(.dark)}} }
+@main struct PantherApp: App { var body:some Scene {WindowGroup{LicenseGateView().preferredColorScheme(.dark)}} }
 struct MainView: View {
  @State private var packs:[Pack]=(try? JSONDecoder().decode([Pack].self,from:UserDefaults.standard.data(forKey:"packs") ?? Data())) ?? [head,initial,pecho,sintura]
  @State private var selected=Set<UUID>()
