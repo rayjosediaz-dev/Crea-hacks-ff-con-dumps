@@ -15,6 +15,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.panther.asseteditor
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Panther Asset Editor
+        INFOPLIST_KEY_PantherLicenseURL: 'https://license.example.com/api/license/validate'
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         SWIFT_VERSION: '5.0'
         CODE_SIGNING_ALLOWED: NO
