@@ -12,6 +12,15 @@ let pecho=Pack(name:"Pecho",targets:["BaseBoneMale_Mesh","BaseBoneFemale_Mesh"],
 let head=Pack(name:"Head",targets:["BaseBoneMale_Mesh","BaseBoneFemale_Mesh"],changes:[Change(hash:-1197037021,position:[-0.3850825,-0.07463853,-2.822106e-7],rotation:[0,0.6863212,3.6239078e-6,9.350973e-7],scale:[1.5555556,1.5555556,1.5555556],name:"bone_Head",parent:-1541408846)],femaleChanges:[Change(hash:-1197037021,position:[-0.3850825,-0.07463853,-2.822106e-7],rotation:[0,0.6863212,3.6239078e-6,9.350973e-7],scale:[1.5,1.5,1.5],name:"bone_Head",parent:-1541408846)])
 let sintura=Pack(name:"Cintura",targets:["BaseBoneMale_Mesh","BaseBoneFemale_Mesh"],changes:[Change(hash:-1197037021,position:[-0.0,0,0],rotation:[0,0.6863212,3.6239078e-6,9.350973e-7],scale:[1.5555556,1.5555556,1.5555556],name:"bone_Head",parent:-1541408846)],femaleChanges:[Change(hash:-1197037021,position:[-0.0,0,0],rotation:[0,0.6863212,3.6239078e-6,9.350973e-7],scale:[1.5,1.5,1.5],name:"bone_Head",parent:-1541408846)])
 struct Failure: LocalizedError { var message:String; var errorDescription:String? { message } }
+// El selector de iOS puede crear copias con (1), (2), etc.; no forman parte del nombre original.
+func originalAssetFilename(_ name:String)->String {
+ let prefix="assetindexer"
+ guard name.hasPrefix(prefix+"(") else { return name }
+ let rest=name.dropFirst(prefix.count+1)
+ guard let closing=rest.firstIndex(of:")"), !rest[..<closing].isEmpty,
+       rest[..<closing].allSatisfy({$0.isNumber}), rest[rest.index(after:closing)...].first=="." else { return name }
+ return prefix+String(rest[rest.index(after:closing)...])
+}
 func le(_ n:UInt32)->Data { var x=n.littleEndian; return withUnsafeBytes(of:&x){Data($0)} }
 func edit(_ input:Data,_ packs:[Pack]) throws -> Data {
  let layout=try JSONDecoder().decode(Layout.self,from:Data(contentsOf:Bundle.main.url(forResource:"layout",withExtension:"json")!))
@@ -39,7 +48,7 @@ struct MainView: View {
  @State private var packs:[Pack]=(try? JSONDecoder().decode([Pack].self,from:UserDefaults.standard.data(forKey:"packs") ?? Data())) ?? [head,initial,pecho,sintura]
  @State private var selected=Set<UUID>()
  @State private var source:Data?
- @State private var filename="assetindexer"
+ @State private var filename="assetindexer.JV5ox4JAgWmTes~2BQunuAmJqR5S8~3D"
  @State private var importing=false
  @State private var loading=false
  @State private var ringAngle=0.0
@@ -48,7 +57,6 @@ struct MainView: View {
  @State private var output:Output?
  @State private var exporting=false
  @State private var presetCompatible=false
- @State private var importedFileID=UUID()
  @State private var message=""
  @AppStorage("visualTheme") private var visualTheme=0
  @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -73,8 +81,7 @@ struct MainView: View {
     Button { importing=true; message="Selecciona un archivo" } label: {tile {HStack(spacing:14){Image(systemName:"folder.open").font(.title2).foregroundStyle(accent);VStack(alignment:.leading,spacing:5){Text("Importar archivo").font(.headline);Text(loading ? "Importando…" : (source == nil ? "assetindexer" : filename)).font(.caption).foregroundStyle(.secondary).lineLimit(1)};Spacer();Image(systemName:"chevron.right").foregroundStyle(accent)}}}.buttonStyle(.plain)
     if loading { ProgressView("Importando archivo…") }; if !message.isEmpty { Text(message).font(.footnote).foregroundStyle(.secondary) }
     if let source {
-     BinaryPatchEditor(source:source,output:$output,message:$message).id(importedFileID)
-     if !presetCompatible {Text("Este archivo se puede editar en hexadecimal y exportar. Los packs automáticos solo funcionan con la versión verificada.").font(.caption).foregroundStyle(.orange)}
+     if !presetCompatible {Text("Este archivo UnityFS no coincide con el layout verificado para los packs. No se puede modificar automáticamente sin validar sus estructuras.").font(.caption).foregroundStyle(.orange)}
     }
     HStack{Text("PACKS PREMIUM").font(.caption.weight(.bold)).foregroundStyle(accent);Spacer();Text("\(packs.count) DISPONIBLES").font(.caption2).foregroundStyle(.secondary)}
     ScrollView { VStack(spacing:8) { ForEach(packs){p in tile {Toggle(isOn:Binding(get:{selected.contains(p.id)},set:{v in if v {selected.insert(p.id)}else{selected.remove(p.id)};output=nil})){HStack(spacing:12){Image(systemName:"bolt.fill").foregroundStyle(accent);Text(p.name).font(.headline)}}.tint(accent)}} }.padding(2) }.frame(height:264)
@@ -106,7 +113,7 @@ struct MainView: View {
    ImportPicker { url in
     importing=false
     guard let url else { message="Importación cancelada"; return }
-    loading=true; source=nil; output=nil; presetCompatible=false; importedFileID=UUID(); message="Importando archivo…"
+    loading=true; source=nil; output=nil; presetCompatible=false; message="Importando archivo…"
     DispatchQueue.global(qos:.userInitiated).async {
      let access=url.startAccessingSecurityScopedResource()
      defer { if access { url.stopAccessingSecurityScopedResource() } }
@@ -118,7 +125,7 @@ struct MainView: View {
       let expectedSHA=layoutData.flatMap { try? JSONDecoder().decode(Layout.self,from:$0) }?.sha
       let actualSHA=SHA256.hash(data:data).map {String(format:"%02x",$0)}.joined()
       let compatible=(expectedSHA == actualSHA && expectedSHA != nil)
-      DispatchQueue.main.async { source=data; filename=url.lastPathComponent; presetCompatible=compatible; loading=false; message=(data.starts(with: Data([85,110,105,116,121,70,83,0])) ? "UnityFS reconocido: " : "Archivo cargado (formato sin verificar): ")+ByteCountFormatter.string(fromByteCount:Int64(data.count),countStyle:.file) }
+      DispatchQueue.main.async { source=data; filename=originalAssetFilename(url.lastPathComponent); presetCompatible=compatible; loading=false; message=(data.starts(with: Data([85,110,105,116,121,70,83,0])) ? "UnityFS reconocido: " : "Archivo cargado (formato sin verificar): ")+ByteCountFormatter.string(fromByteCount:Int64(data.count),countStyle:.file) }
      } catch {
       DispatchQueue.main.async { loading=false; message="Error de lectura: "+error.localizedDescription }
      }
