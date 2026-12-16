@@ -15,7 +15,9 @@ struct Failure: LocalizedError { var message:String; var errorDescription:String
 func le(_ n:UInt32)->Data { var x=n.littleEndian; return withUnsafeBytes(of:&x){Data($0)} }
 func edit(_ input:Data,_ packs:[Pack]) throws -> Data {
  let layout=try JSONDecoder().decode(Layout.self,from:Data(contentsOf:Bundle.main.url(forResource:"layout",withExtension:"json")!))
- guard SHA256.hash(data:input).map({String(format:"%02x",$0)}).joined()==layout.sha else {throw Failure(message:"Archivo distinto del original compatible")}
+ // Reconoce UnityFS sin permitir escrituras sobre layouts desconocidos.
+ guard input.starts(with: Data([85,110,105,116,121,70,83,0])) else {throw Failure(message:"El archivo no es UnityFS")}
+ guard SHA256.hash(data:input).map({String(format:"%02x",$0)}).joined()==layout.sha else {throw Failure(message:"UnityFS reconocido. Esta version no tiene un layout verificado para editar este archivo; no se aplicaron cambios.")}
  guard !packs.isEmpty else {throw Failure(message:"Selecciona packs")}
  var result=input
  for pack in packs { guard !pack.targets.isEmpty, Set(pack.targets).isSubset(of:Set(layout.objects.map{$0.name})), !pack.changes.isEmpty else {throw Failure(message:"Pack inválido")}}
@@ -100,7 +102,7 @@ struct MainView: View {
      do {
       let data=try Data(contentsOf:url)
       guard !data.isEmpty else { throw Failure(message:"El archivo está vacío") }
-      DispatchQueue.main.async { source=data; filename=url.lastPathComponent; loading=false; message="Archivo cargado: "+ByteCountFormatter.string(fromByteCount:Int64(data.count),countStyle:.file) }
+      DispatchQueue.main.async { source=data; filename=url.lastPathComponent; loading=false; message=(data.starts(with: Data([85,110,105,116,121,70,83,0])) ? "UnityFS reconocido: " : "Archivo cargado (formato sin verificar): ")+ByteCountFormatter.string(fromByteCount:Int64(data.count),countStyle:.file) }
      } catch {
       DispatchQueue.main.async { loading=false; message="Error de lectura: "+error.localizedDescription }
      }
