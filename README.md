@@ -1,19 +1,18 @@
 # Panther Asset Editor iOS
 
-App de iOS para abrir archivos binarios, incluidos archivos `assetindexer` en formato UnityFS.
+Aplicación iOS para importar un archivo `assetindexer` UnityFS, aplicar los packs existentes y exportar o compartir una copia del archivo modificado.
 
-## Edición y exportación
-- **Importar archivo:** selecciona el archivo desde Archivos.
-- **Editor de archivo:** muestra los bytes de una posición hexadecimal y permite reemplazarlos por otros bytes, sin cambiar el tamaño del archivo. Admite cambios de 1 a 512 bytes cada vez.
-- **Deshacer:** permite revertir hasta 20 cambios dentro de la sesión. **Restaurar original** descarta los cambios preparados.
-- **Exportar archivo:** guarda una copia mediante el selector de documentos de iOS. **Compartir archivo** abre el menú para enviarla o guardarla.
+## Interfaz original
+- Importar archivo desde Archivos.
+- Elegir los packs Head, Cuello, Pecho o Cintura.
+- Aplicar los packs cuando la estructura del archivo coincida con el `layout.json` verificado.
+- Exportar o compartir el resultado. El archivo original no se sobrescribe.
 
-El archivo importado original nunca se sobrescribe. Los bytes que no se cambian permanecen idénticos. **Editar bytes manualmente no garantiza que UnityFS siga siendo válido**: verifica la copia exportada antes de usarla.
+## Nombre original
+La app utiliza como nombre de referencia `assetindexer.JV5ox4JAgWmTes~2BQunuAmJqR5S8~3D`. Cuando iOS agrega `(1)`, `(2)`, etc., al nombre de una copia importada, el nombre se normaliza al exportar, sin alterar los bytes del archivo.
 
-## Packs existentes
-Los packs Head, Cuello, Pecho y Cintura se mantienen. **Solo pueden aplicarse al assetindexer con SHA-256 idéntico al de `Sources/layout.json`**; para otros archivos, la interfaz deshabilita los packs automáticos y conserva la edición hexadecimal. No se han verificado offsets ni estructuras de otros archivos.
+## Compatibilidad
+Se eliminó el editor hexadecimal adicional. El archivo original aportado tiene firma SHA-256 `3357a3999303698e7527e71506b5dc8093eaab8a456f1351938635f01170025b`, distinta de la versión descrita en `Sources/layout.json`. Por seguridad, la app no aplicará los packs a esa versión hasta que se haya verificado un layout compatible. No se deben reutilizar posiciones de bytes de otras versiones sin validarlas.
 
 ## Compilación
-Sube todo el contenido (incluida `.github`) a la raíz del repositorio. En GitHub, ve a **Actions > Build IPA > Run workflow** y descarga el artefacto generado. La IPA no está firmada y requiere firma válida para instalarse.
-
-No se incluye un archivo `assetindexer` original. Compilación y pruebas en dispositivo pendientes de verificar.
+En GitHub, abre **Actions > Build IPA > Run workflow** y descarga el artefacto generado. La IPA no está firmada y necesita firma válida para instalarse.
