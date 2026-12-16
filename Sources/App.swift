@@ -46,6 +46,9 @@ struct MainView: View {
  @State private var sharing=false
  @State private var shareURL:URL?
  @State private var output:Output?
+ @State private var exporting=false
+ @State private var presetCompatible=false
+ @State private var importedFileID=UUID()
  @State private var message=""
  @AppStorage("visualTheme") private var visualTheme=0
  @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -69,10 +72,16 @@ struct MainView: View {
     VStack(spacing:6){Text("ASSET EDITOR").font(.system(size:30,weight:.black,design:.monospaced)).foregroundStyle(LinearGradient(colors:[.white,.gray,.white],startPoint:.top,endPoint:.bottom));Text("C Y B E R  R E D").font(.caption.weight(.semibold)).foregroundStyle(.secondary)}
     Button { importing=true; message="Selecciona un archivo" } label: {tile {HStack(spacing:14){Image(systemName:"folder.open").font(.title2).foregroundStyle(accent);VStack(alignment:.leading,spacing:5){Text("Importar archivo").font(.headline);Text(loading ? "Importando…" : (source == nil ? "assetindexer" : filename)).font(.caption).foregroundStyle(.secondary).lineLimit(1)};Spacer();Image(systemName:"chevron.right").foregroundStyle(accent)}}}.buttonStyle(.plain)
     if loading { ProgressView("Importando archivo…") }; if !message.isEmpty { Text(message).font(.footnote).foregroundStyle(.secondary) }
+    if let source {
+     BinaryPatchEditor(source:source,output:$output,message:$message).id(importedFileID)
+     if !presetCompatible {Text("Este archivo se puede editar en hexadecimal y exportar. Los packs automáticos solo funcionan con la versión verificada.").font(.caption).foregroundStyle(.orange)}
+    }
     HStack{Text("PACKS PREMIUM").font(.caption.weight(.bold)).foregroundStyle(accent);Spacer();Text("\(packs.count) DISPONIBLES").font(.caption2).foregroundStyle(.secondary)}
     ScrollView { VStack(spacing:8) { ForEach(packs){p in tile {Toggle(isOn:Binding(get:{selected.contains(p.id)},set:{v in if v {selected.insert(p.id)}else{selected.remove(p.id)};output=nil})){HStack(spacing:12){Image(systemName:"bolt.fill").foregroundStyle(accent);Text(p.name).font(.headline)}}.tint(accent)}} }.padding(2) }.frame(height:264)
     HStack{Text("Seleccionados").foregroundStyle(.secondary);Spacer();Text("\(selected.count)").font(.title2.monospacedDigit().bold()).foregroundStyle(accent)}.padding(.horizontal,4)
-    Button {do{guard let source else{throw Failure(message:"Selecciona un archivo")};output=Output(data:try edit(source,packs.filter{selected.contains($0.id)}));message="Archivo preparado para exportar"}catch{output=nil;message=error.localizedDescription}} label:{Label("APLICAR PACKS",systemImage:"bolt.fill").font(.headline).frame(maxWidth:.infinity).padding(17).background(accent,in:RoundedRectangle(cornerRadius:12)).foregroundStyle(.black)}.disabled(source==nil || selected.isEmpty).opacity(source==nil || selected.isEmpty ? 0.45:1)
+    Button {do{guard let source else{throw Failure(message:"Selecciona un archivo")};output=Output(data:try edit(source,packs.filter{selected.contains($0.id)}));message="Archivo preparado para exportar"}catch{output=nil;message=error.localizedDescription}} label:{Label("APLICAR PACKS",systemImage:"bolt.fill").font(.headline).frame(maxWidth:.infinity).padding(17).background(accent,in:RoundedRectangle(cornerRadius:12)).foregroundStyle(.black)}.disabled(source==nil || selected.isEmpty || !presetCompatible).opacity(source==nil || selected.isEmpty || !presetCompatible ? 0.45:1)
+
+    Button { exporting=true } label: { Label("EXPORTAR ARCHIVO",systemImage:"square.and.arrow.down").font(.headline).frame(maxWidth:.infinity).padding(15).foregroundStyle(.white).background(accent,in:RoundedRectangle(cornerRadius:12)) }.disabled(output==nil).opacity(output==nil ? 0.45:1)
 
     Button {
      do {
@@ -86,6 +95,8 @@ struct MainView: View {
     } label: { Label("COMPARTIR ARCHIVO",systemImage:"square.and.arrow.up").font(.headline).frame(maxWidth:.infinity).padding(15).foregroundStyle(accent).overlay(RoundedRectangle(cornerRadius:12).strokeBorder(accent,lineWidth:1)) }.disabled(output==nil).opacity(output==nil ? 0.45:1)
     Text("CYBER RED  /  V1.0").font(.caption2.monospaced()).foregroundStyle(.secondary).padding(.top,8)
    }.padding(20)
+  }.fileExporter(isPresented:$exporting,document:output,contentType:.data,defaultFilename:filename) { result in
+   switch result {case .success: message="Copia exportada correctamente";case .failure(let error): message="Error al exportar: "+error.localizedDescription}
   }.onAppear { if let index = packs.firstIndex(where:{$0.name == "Head"}) { let item = packs.remove(at:index); packs.insert(item,at:0) } else { packs.insert(head,at:0) }; if !packs.contains(where:{$0.name == "Pecho"}) { packs.append(pecho) }; if let index = packs.firstIndex(where:{$0.name == "Sintura" || $0.name == "Cintura"}) { var item = packs.remove(at:index); item.name = "Cintura"; packs.append(item) } else { packs.append(sintura) }; for i in packs.indices where packs[i].name == "Pack 01" || packs[i].name == "Cuello" { packs[i].name = "Cuello"; packs[i].changes = initial.changes; packs[i].femaleChanges = initial.femaleChanges }; if let data = try? JSONEncoder().encode(packs) { UserDefaults.standard.set(data, forKey: "packs") } }.background(LinearGradient(colors:[Color.black,accent.opacity(0.17),Color.black],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()).tint(accent)
   .confirmationDialog("Cambiar fondo",isPresented:$choosingTheme,titleVisibility:.visible) {
    ForEach(themeNames.indices,id:\.self) { index in Button(themeNames[index]) { visualTheme=index } }
@@ -95,14 +106,19 @@ struct MainView: View {
    ImportPicker { url in
     importing=false
     guard let url else { message="Importación cancelada"; return }
-    loading=true; source=nil; output=nil; message="Importando archivo…"
+    loading=true; source=nil; output=nil; presetCompatible=false; importedFileID=UUID(); message="Importando archivo…"
     DispatchQueue.global(qos:.userInitiated).async {
      let access=url.startAccessingSecurityScopedResource()
      defer { if access { url.stopAccessingSecurityScopedResource() } }
      do {
       let data=try Data(contentsOf:url)
       guard !data.isEmpty else { throw Failure(message:"El archivo está vacío") }
-      DispatchQueue.main.async { source=data; filename=url.lastPathComponent; loading=false; message=(data.starts(with: Data([85,110,105,116,121,70,83,0])) ? "UnityFS reconocido: " : "Archivo cargado (formato sin verificar): ")+ByteCountFormatter.string(fromByteCount:Int64(data.count),countStyle:.file) }
+      let layoutURL=Bundle.main.url(forResource:"layout",withExtension:"json")
+      let layoutData=layoutURL.flatMap { try? Data(contentsOf:$0) }
+      let expectedSHA=layoutData.flatMap { try? JSONDecoder().decode(Layout.self,from:$0) }?.sha
+      let actualSHA=SHA256.hash(data:data).map {String(format:"%02x",$0)}.joined()
+      let compatible=(expectedSHA == actualSHA && expectedSHA != nil)
+      DispatchQueue.main.async { source=data; filename=url.lastPathComponent; presetCompatible=compatible; loading=false; message=(data.starts(with: Data([85,110,105,116,121,70,83,0])) ? "UnityFS reconocido: " : "Archivo cargado (formato sin verificar): ")+ByteCountFormatter.string(fromByteCount:Int64(data.count),countStyle:.file) }
      } catch {
       DispatchQueue.main.async { loading=false; message="Error de lectura: "+error.localizedDescription }
      }
